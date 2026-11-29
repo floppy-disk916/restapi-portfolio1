@@ -14,7 +14,10 @@ from sqlalchemy.ext.asyncio import (
 from .config import settings
 from .models import Admin, APIKey, Base, Staff, Item
 
-dsn = str(settings.db_dsn)
+import redis.asyncio as redis
+
+redis_dsn = str(settings.redis_dsn)
+db_dsn = str(settings.db_dsn)
 
 # Enable echo and echo_pool for debugging. Default to development mode
 is_echo: bool = False
@@ -28,7 +31,7 @@ isolation = "READ COMMITTED"
 per_connection_age = settings.connection_age
 
 engine = create_async_engine(
-    dsn,
+    db_dsn,
     echo=is_echo,
     echo_pool=is_echo,
     isolation_level=isolation,

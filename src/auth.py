@@ -1,7 +1,4 @@
-from datetime import UTC, datetime, timedelta
-from typing import Annotated
 
-import jwt
 from fastapi import (
     APIRouter,
     Depends,
@@ -9,15 +6,26 @@ from fastapi import (
     Request,
     status,
 )
+
 from fastapi.security import (
     APIKeyHeader,
     OAuth2PasswordBearer,
     OAuth2PasswordRequestForm,
 )
-from jwt.exceptions import InvalidTokenError
+
+import jwt
+from jwt.exceptions import (
+    InvalidTokenError,
+    ExpiredSignatureError,
+)
+
 from pwdlib import PasswordHash
 from pydantic import ValidationError
 from sqlmodel import select
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+from uuid import uuid4
 
 from .config import settings
 from .db import ASesDep, AsyncSession
@@ -76,7 +84,7 @@ async def check_current_token(
         if username is None:
             raise cred_exc
 
-    except (InvalidTokenError, ValidationError):
+    except (InvalidTokenError, ValidationError) as e:
         raise cred_exc
 
     admin = await get_admin(session, username)
@@ -106,7 +114,8 @@ async def create_token(username: str, expire_min: timedelta) -> str:
     else:
         expire = datetime.now(UTC) + timedelta(minutes=10)
 
-    payload = {"sub": username, "exp": expire}
+    _id = str(uuid4())
+    payload = {"sub": username, "exp": expire, "jti": _id}
     token = jwt.encode(payload, JWT_PRIVATE_KEY, algorithm=JWT_ENCODE)
     return token
 
@@ -124,10 +133,11 @@ async def login(
     token = Token(access_token=access_token, token_type="bearer")
     return token
 
-@router.post("/revoke", include_in_schema=False)
-async def revoke_token(
+@router.post("/logout")
+async def logout(
     session: ASesDep,
     request: Request,
     admin: Annotated[Admin, Depends(check_current_token)]
 ):
+    
     pass

@@ -14,7 +14,6 @@ from slowapi.middleware import SlowAPIASGIMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from .tracing import setup_tracing
-from .admin import router as admin_router
 from .auth import router as auth_router
 from .config import settings
 from .pages import router as page_router
@@ -217,7 +216,6 @@ dist_path = path / "dist"
 if dist_path.exists():
     app.frontend("/", directory="dist", fallback="404.html")
 
-app.include_router(admin_router)
 app.include_router(main_router)
 app.include_router(auth_router)
 app.include_router(page_router)
