@@ -17,17 +17,10 @@ from src.main import app
 
 global_fixture = pytest_asyncio.fixture(scope="module")
 
-
-@global_fixture
+@pytest_asyncio.fixture(scope="session")
 async def test_app():
-    async def override_get_async_session():
-        async with async_session(bind=engine, expire_on_commit=False) as session:
-            yield session
-            await session.rollback()
-    app.dependency_overrides[get_async_session] = override_get_async_session
-    yield app
-    app.dependency_overrides.clear()
-
+    return app
+    
 @pytest_asyncio.fixture(scope="module", autouse=True)
 async def unauth_client(test_app):
     """
@@ -41,10 +34,12 @@ async def unauth_client(test_app):
     _base_url = "http://test"
     transport = ASGITransport(app=test_app)
 
+
+    # Starts with a clean database
     await destroy_db()
     await init_db()
-    
     await insert_test_admin()
+
     async with AsyncClient(transport=transport,base_url=_base_url) as c:
         yield c
     
