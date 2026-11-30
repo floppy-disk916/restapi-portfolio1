@@ -9,7 +9,7 @@ from fastapi import (
 from pydantic import ValidationError
 
 from ..auth import check_current_token
-from ..db import ASesDep
+from ..db import ASesDep, AGetSesDep
 from ..models import Admin, Item
 from ..repository import get_async_repo
 from ..schemas import ItemAdd, ItemPublic, ItemUpdate
@@ -30,7 +30,7 @@ async def add_item(
 
 
 @router.get("/")
-async def get_item(name: str, session: ASesDep) -> ItemPublic:
+async def get_item(name: str, session: AGetSesDep) -> ItemPublic:
     item_db = await Repo.get_one_by_id(session=session, _id=name, col="name")
     if item_db is None:
         raise HTTPException(status_code=404)

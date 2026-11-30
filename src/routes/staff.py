@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import ValidationError
 
 from ..auth import check_api_key
-from ..db import ASesDep
+from ..db import ASesDep, AGetSesDep
 from ..models import Staff
 from ..repository import get_async_repo
 from ..schemas import StaffAdd, StaffPublic, StaffUpdate
@@ -23,7 +23,7 @@ async def add_staff(
 
 
 @router.get("/")
-async def get_staff(name: str, session: ASesDep) -> StaffPublic:
+async def get_staff(name: str, session: AGetSesDep) -> StaffPublic:
     return await Repo.get_one_by_id(session=session, _id=name, col="name")
 
 

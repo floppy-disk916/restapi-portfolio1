@@ -1,7 +1,8 @@
 from abc import ABC, abstractmethod
 from enum import IntEnum
-from typing import TypeAlias
 from uuid import UUID
+
+from typing import TypeAlias, Callable, Any
 
 from pydantic import (
     BaseModel,
@@ -192,6 +193,10 @@ class BaseRepo(ABC):
     ) -> int:
         ...
 
+from functools import wraps
+
+
+
 def get_async_repo(model: Model, public_schema: Schema, child_model: str | None = None):
     class AsyncRepo(BaseRepo):
         """
@@ -225,6 +230,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
                 db_data = model.model_validate(data.model_dump(exclude_unset=True))
                 session.add(db_data)
                 await session.commit()
+                await session.refresh(db_data)
             except IntegrityError as e:
                 raise InternalException(f"{e.__cause__}") 
             
@@ -260,11 +266,11 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
             try:
                 session.add_all(db_data)
                 await session.commit()
+                for d in db_data:
+                    await session.refresh(d)
             except IntegrityError as e:
                 raise InternalException(f"{e.__cause__}")
 
-            for d in db_data:
-                await session.refresh(d)
 
             return db_data
 
@@ -471,12 +477,12 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
                 for k, v in updates.items():
                     setattr(db_data, k, v)
 
+                session.add(db_data) 
+                await session.commit()
+                await session.refresh(db_data)
             except (AttributeError, IntegrityError) as e:
                 raise InternalException(f"{e.__cause__}")
 
-            session.add(db_data) 
-            await session.commit()
-            await session.refresh(db_data)
             return db_data
 
         @classmethod
@@ -513,6 +519,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
             )
             
             await session.commit()
+
             return None
             
         @classmethod

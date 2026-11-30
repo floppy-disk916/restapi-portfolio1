@@ -15,9 +15,21 @@ from .config import settings
 from .models import Admin, APIKey, Base, Staff, Item
 
 import redis.asyncio as redis
+from redis.connection import ConnectionPool as redis_pool
 
 redis_dsn = str(settings.redis_dsn)
 db_dsn = str(settings.db_dsn)
+
+red_pool = redis_pool.from_url(redis_dsn)
+
+async def get_memory():
+    with [] as memory:
+        yield memory
+
+async def get_redis():
+    async with redis.Redis(connection_pool=red_pool) as red_engine:
+        yield red_engine
+
 
 # Enable echo and echo_pool for debugging. Default to development mode
 is_echo: bool = False
@@ -25,7 +37,8 @@ if settings.mode == "dev":
     is_echo = True
 
 # See the documentation for available options
-isolation = "READ COMMITTED"
+readcommitted_isolation = "READ COMMITTED"
+autocommit_isolation = "AUTOCOMMIT"
 
 # Per connection age. For pool_recycle
 per_connection_age = settings.connection_age
@@ -34,9 +47,10 @@ engine = create_async_engine(
     db_dsn,
     echo=is_echo,
     echo_pool=is_echo,
-    isolation_level=isolation,
+    isolation_level=readcommitted_isolation,
     pool_pre_ping=True,
     pool_size=settings.db_pool_size,
+    pool_use_lifo=True,
     pool_recycle=per_connection_age,
     max_overflow=settings.db_burst_tolerance,
 )
@@ -167,5 +181,10 @@ async def get_async_session() -> AsyncGenerator[AsyncSession]:
     async with async_session() as session:
         yield session
 
-ASesDep = Annotated[AsyncSession, Depends(get_async_session)]
+async def get_async_session_autocommit() -> AsyncGenerator[AsyncSession]:
+    async with async_session() as session:
+        session.connection(execution_options={"isolation_level": autocommit_isolation})
+        yield session
 
+ASesDep = Annotated[AsyncSession, Depends(get_async_session)]
+AGetSesDep = Annotated[AsyncSession, Depends(get_async_session_autocommit)]
