@@ -50,12 +50,9 @@ class StressTestBackend(HttpUser):
             params={"name": name},
         )
 
-        response = self.client.delete(
-            item_path,
-            params={"name": name},
-            headers=self.auth_header,
-        )
-
+        with self.client.delete(item_path, params={"name": name}, headers=self.auth_header, catch_response=True) as response:
+            if response.status_code != 204:
+                response.failure(f"DELETE failed: {response.status_code}")
     """
     Not yet implemented, since the route to get the key is cumbersome
 

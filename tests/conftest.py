@@ -9,7 +9,7 @@ from src.db import (
     engine,
     get_async_session,
     init_db,
-    insert_test_admin,
+    seed_test_admin,
 )
 from src.config import settings
 
@@ -38,7 +38,7 @@ async def unauth_client(test_app):
     # Starts with a clean database
     await destroy_db()
     await init_db()
-    await insert_test_admin()
+    await seed_test_admin()
 
     async with AsyncClient(transport=transport,base_url=_base_url) as c:
         yield c

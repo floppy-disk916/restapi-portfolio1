@@ -14,6 +14,10 @@ from sqlalchemy.ext.asyncio import (
 from .config import settings
 from .models import Admin, APIKey, Base, Staff, Item
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 import redis.asyncio as redis
 from redis.connection import ConnectionPool as redis_pool
 
@@ -51,6 +55,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=settings.db_pool_size,
     pool_use_lifo=True,
+    pool_timeout=30,
     pool_recycle=per_connection_age,
     max_overflow=settings.db_burst_tolerance,
 )
@@ -177,13 +182,15 @@ async def delete_test_item():
 async_session = async_sessionmaker(bind=engine, expire_on_commit=False)
 
 
+import time
+
 async def get_async_session() -> AsyncGenerator[AsyncSession]:
     async with async_session() as session:
         yield session
 
 async def get_async_session_autocommit() -> AsyncGenerator[AsyncSession]:
     async with async_session() as session:
-        session.connection(execution_options={"isolation_level": autocommit_isolation})
+        await session.connection(execution_options={"isolation_level": autocommit_isolation})
         yield session
 
 ASesDep = Annotated[AsyncSession, Depends(get_async_session)]

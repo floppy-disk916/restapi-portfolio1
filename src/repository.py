@@ -7,6 +7,7 @@ from typing import TypeAlias, Callable, Any
 from pydantic import (
     BaseModel,
     ValidationError,
+    TypeAdapter,
 )
 
 from sqlalchemy import (
@@ -86,6 +87,7 @@ class NotImplementedException(RepositoryException):
     ):
         super().__init__(message, code)
 
+SchemaList = TypeAdapter(list[Schema])
 
 class BaseRepo(ABC):
     """
@@ -126,8 +128,8 @@ class BaseRepo(ABC):
     async def create_many(
         cls,
         session: AsyncSession,
-        data: list[Schema]
-    ) -> list[Schema]:
+        data: SchemaList,
+    ) -> SchemaList:
         ...
     
     @classmethod
@@ -149,7 +151,7 @@ class BaseRepo(ABC):
         ids: list[str | UUID],
         col: str = "id",
         with_for_update: bool = False,
-    ) -> list[Schema]:
+    ) -> SchemaList:
         ...
 
     @classmethod
@@ -161,7 +163,7 @@ class BaseRepo(ABC):
         _id: str | UUID,
         col: str = "id",
         with_for_update: bool = False,
-    ) -> Schema:
+    ) -> SchemaList:
         ...
 
     @classmethod
@@ -169,8 +171,8 @@ class BaseRepo(ABC):
     async def update_many_by_ids(
         cls,
         session: AsyncSession,
-        data: list[Schema],
-    ) -> list[Schema]:
+        data: SchemaList,
+    ) -> SchemaList:
         ...
 
     @classmethod
@@ -207,6 +209,9 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
         public_schema: Schema = None
         child_model: str | None = None
         
+        _model_list = TypeAdapter(list[model])
+        _public_schema_list = TypeAdapter(list[public_schema])
+
         @classmethod
         async def create_one(
             cls,
@@ -232,6 +237,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
                 await session.commit()
                 await session.refresh(db_data)
             except IntegrityError as e:
+                await session.rollback()
                 raise InternalException(f"{e.__cause__}") 
             
             return db_data
@@ -240,8 +246,8 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
         async def create_many(
             cls,
             session: AsyncSession,
-            data: list[Schema]
-        ) -> list[public_schema]:
+            data: SchemaList
+        ) -> _public_schema_list:
             """
             Creating a single new data into the database
             @param session:
@@ -259,9 +265,9 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
             if not data:
                 raise ParamException()
 
-            db_data = []
-            for d in data:
-                db_data.append(model.model_validate(d.model_dump()))
+            db_data = _model_list.validate_python(
+                SchemaList.dump_python(data)
+            )
 
             try:
                 session.add_all(db_data)
@@ -269,6 +275,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
                 for d in db_data:
                     await session.refresh(d)
             except IntegrityError as e:
+                await session.rollback()
                 raise InternalException(f"{e.__cause__}")
 
 
@@ -341,7 +348,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
             ids: list[str | UUID],
             col: str = "id",
             with_for_update: bool = False,
-        ) -> list[public_schema]:
+        ) -> _public_schema_list:
             """
             Getting many data by selected id
             
@@ -481,6 +488,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
                 await session.commit()
                 await session.refresh(db_data)
             except (AttributeError, IntegrityError) as e:
+                await session.rollback()
                 raise InternalException(f"{e.__cause__}")
 
             return db_data
@@ -489,8 +497,8 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
         async def update_many_by_ids(
             cls,
             session: AsyncSession,
-            data: list[Schema],
-        ) -> list[public_schema]:
+            data: SchemaList,
+        ) -> _public_schema_list:
             """
             Updating one data by id
             
@@ -511,7 +519,7 @@ def get_async_repo(model: Model, public_schema: Schema, child_model: str | None 
             if not data:
                 raise ParamException()
 
-            new_data = [d.model_dump() for d in data]
+            new_data = SchemaList.dump_python(data)
 
             results = await session.execute(
                 update(model),
